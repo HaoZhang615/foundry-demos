@@ -11,6 +11,7 @@ __pycache__/
 .Python
 env/
 venv/
+.venv/
 ENV/
 build/
 develop-eggs/
@@ -39,6 +40,7 @@ wheels/
 *.swp
 *.swo
 *~
+nul
 
 # OS
 .DS_Store
@@ -55,3 +57,6 @@ Thumbs.db
 temp/
 tmp/
 .azure
+
+# Windows artifacts
+nul

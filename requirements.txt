@@ -1,6 +1,10 @@
 # Microsoft Foundry Dependencies
 azure-ai-projects>=2.0.0
 azure-identity>=1.15.0
+azure-search-documents>=11.5.0
+
+# OpenAI SDK (used for evals and direct API calls)
+openai>=1.0.0
 
 # Data Analysis
 pandas>=2.0.0
@@ -9,5 +13,5 @@ matplotlib>=3.7.0
 # Configuration
 python-dotenv>=1.0.0
 
-# Optional: Faster package installation
-# uv  # Installed separately before using this requirements file
+# HTTP
+requests>=2.28.0

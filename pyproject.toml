@@ -1,13 +1,16 @@
 [project]
 name = "foundry-demo-iacteam"
 version = "0.1.0"
-description = "Add your description here"
+description = "Microsoft Foundry demo for IaC and IT Operations teams"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "azure-ai-projects>=2.0.0",
     "azure-identity>=1.15.0",
+    "azure-search-documents>=11.5.0",
     "matplotlib>=3.7.0",
+    "openai>=1.0.0",
     "pandas>=2.0.0",
     "python-dotenv>=1.0.0",
+    "requests>=2.28.0",
 ]

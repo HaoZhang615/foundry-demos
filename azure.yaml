@@ -3,12 +3,14 @@
 name: foundry-demo-iacteam
 metadata:
     template: azd-init@1.23.3
-services:
-    foundry-demo-iacteam:
-        project: .
-        host: containerapp
-        language: python
-resources:
-    foundry-demo-iacteam:
-        type: host.containerapp
-        port: 80
+
+# After provisioning, write all Bicep outputs to .env in the project root.
+# Bicep output names are UPPER_SNAKE_CASE so they map directly to env var conventions.
+hooks:
+    postprovision:
+        posix:
+            shell: sh
+            run: azd env get-values > .env
+        windows:
+            shell: pwsh
+            run: azd env get-values | Out-File -FilePath .env -Encoding utf8

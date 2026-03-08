@@ -2,23 +2,29 @@
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
   "contentVersion": "1.0.0.0",
   "parameters": {
-    "baseName": {
-      "value": "foundry-iac-ops"
+    "aiFoundryName": {
+      "value": "fndryiac"
     },
-    "openAiModelDeploymentName": {
-      "value": "gpt-4o"
+    "projectName": {
+      "value": "iac-ops-demo"
     },
-    "openAiModelName": {
-      "value": "gpt-4o"
+    "modelDeploymentName": {
+      "value": "gpt-4.1-mini"
     },
-    "openAiModelVersion": {
-      "value": "2024-08-06"
+    "modelName": {
+      "value": "gpt-4.1-mini"
     },
-    "openAiModelCapacity": {
+    "modelVersion": {
+      "value": "2025-04-14"
+    },
+    "modelSkuName": {
+      "value": "Standard"
+    },
+    "modelCapacity": {
       "value": 30
     },
-    "searchServiceSku": {
-      "value": "basic"
+    "principalId": {
+      "value": "${AZURE_PRINCIPAL_ID}"
     }
   }
 }

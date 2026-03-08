@@ -1,219 +1,279 @@
 // Main Bicep file for deploying Microsoft Foundry infrastructure for IaC and IT Operations demo
+// Architecture: New Foundry model (CognitiveServices/accounts + projects)
+// Reference: https://github.com/Azure-AI-Foundry/foundry-samples/tree/main/infrastructure/infrastructure-setup-bicep
 targetScope = 'resourceGroup'
+
+// ─── Parameters ─────────────────────────────────────────────────────────────
 
 @description('Location for all resources')
 param location string = resourceGroup().location
 
-@description('Base name for resources (will be suffixed with unique string)')
-param baseName string = 'foundry-iac-ops'
+@description('Base name for the AI Foundry resource (max 9 chars, used with unique suffix)')
+@maxLength(9)
+param aiFoundryName string = 'fndryiac'
+
+@description('Name for the Foundry project')
+param projectName string = 'iac-ops-demo'
 
 @description('OpenAI model deployment name')
-param openAiModelDeploymentName string = 'gpt-4o'
+param modelDeploymentName string = 'gpt-4.1-mini'
+
+@description('Embedding model deployment name')
+param embeddingDeploymentName string = 'text-embedding-3-large'
 
 @description('OpenAI model name')
-param openAiModelName string = 'gpt-4o'
+param modelName string = 'gpt-4.1-mini'
 
 @description('OpenAI model version')
-param openAiModelVersion string = '2024-08-06'
+param modelVersion string = '2025-04-14'
 
-@description('OpenAI model capacity (in thousands of tokens per minute)')
-param openAiModelCapacity int = 30
-
-@description('AI Search SKU')
+@description('Model deployment SKU')
 @allowed([
-  'free'
-  'basic'
-  'standard'
-  'standard2'
-  'standard3'
-  'storage_optimized_l1'
-  'storage_optimized_l2'
+  'Standard'
+  'GlobalStandard'
 ])
-param searchServiceSku string = 'basic'
+param modelSkuName string = 'Standard'
 
-// Generate unique suffix for resource names
+@description('Model capacity in TPM (tokens per minute)')
+param modelCapacity int = 30
+
+@description('Principal ID of the deploying user (from `az ad signed-in-user show --query id -o tsv`)')
+param principalId string
+
+// ─── Variables ──────────────────────────────────────────────────────────────
+
+// Generate unique suffix to ensure globally unique resource names
 var uniqueSuffix = substring(uniqueString(resourceGroup().id), 0, 6)
-var resourcePrefix = '${baseName}-${uniqueSuffix}'
+var accountName = toLower('${aiFoundryName}${uniqueSuffix}')
+var searchName = toLower('iq-search-${uniqueSuffix}')
 
-// Resource names
-var projectName = '${resourcePrefix}-project'
-var openAiAccountName = '${resourcePrefix}-openai'
-var searchServiceName = '${resourcePrefix}-search'
-var storageAccountName = replace('${resourcePrefix}storage', '-', '')
-var keyVaultName = '${resourcePrefix}-kv'
-var logAnalyticsName = '${resourcePrefix}-logs'
-var appInsightsName = '${resourcePrefix}-appinsights'
+// Well-known built-in RBAC role definition IDs
+var cognitiveServicesOpenAIUserRoleId = '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
+var cognitiveServicesOpenAIContributorRoleId = 'a001fd3d-188f-4b5d-821b-7da978bf7442'
+var azureAIDeveloperRoleId = '64702f94-c441-49e6-a78b-ef80e0188fee'
+var azureAIUserRoleId = '53ca6127-db72-4b80-b1b0-d745d6d5456d'
+var searchIndexDataContributorRoleId = '8ebe5a00-799e-43f5-93ac-243d3dce84a7'
+var searchServiceContributorRoleId = '7ca78c08-252a-4471-8644-bb5ff32d4ba0'
+var searchIndexDataReaderRoleId = '1407120a-92aa-4202-b7e9-c0e197c71c8f'
 
-// Log Analytics Workspace
-resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
-  name: logAnalyticsName
+// ─── AI Foundry Resource (AI Services Account) ─────────────────────────────
+
+@description('AI Foundry resource — the main AI Services account with project management enabled')
+resource aiFoundry 'Microsoft.CognitiveServices/accounts@2025-04-01-preview' = {
+  name: accountName
   location: location
-  properties: {
-    sku: {
-      name: 'PerGB2018'
-    }
-    retentionInDays: 30
-  }
-}
-
-// Application Insights
-resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
-  name: appInsightsName
-  location: location
-  kind: 'web'
-  properties: {
-    Application_Type: 'web'
-    WorkspaceResourceId: logAnalytics.id
-  }
-}
-
-// Storage Account
-resource storageAccount 'Microsoft.Storage/storageAccounts@2023-01-01' = {
-  name: storageAccountName
-  location: location
-  sku: {
-    name: 'Standard_LRS'
-  }
-  kind: 'StorageV2'
-  properties: {
-    accessTier: 'Hot'
-    minimumTlsVersion: 'TLS1_2'
-    supportsHttpsTrafficOnly: true
-    allowBlobPublicAccess: false
-    networkAcls: {
-      defaultAction: 'Allow'
-      bypass: 'AzureServices'
-    }
-  }
-}
-
-// Key Vault
-resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: keyVaultName
-  location: location
-  properties: {
-    sku: {
-      family: 'A'
-      name: 'standard'
-    }
-    tenantId: subscription().tenantId
-    enableRbacAuthorization: true
-    enableSoftDelete: true
-    softDeleteRetentionInDays: 7
-  }
-}
-
-// Azure OpenAI Service
-resource openAiAccount 'Microsoft.CognitiveServices/accounts@2023-10-01-preview' = {
-  name: openAiAccountName
-  location: location
-  kind: 'OpenAI'
   sku: {
     name: 'S0'
   }
-  properties: {
-    customSubDomainName: openAiAccountName
-    publicNetworkAccess: 'Enabled'
-    networkAcls: {
-      defaultAction: 'Allow'
-    }
-  }
-}
-
-// OpenAI Model Deployment
-resource modelDeployment 'Microsoft.CognitiveServices/accounts/deployments@2023-10-01-preview' = {
-  parent: openAiAccount
-  name: openAiModelDeploymentName
-  sku: {
-    name: 'Standard'
-    capacity: openAiModelCapacity
-  }
-  properties: {
-    model: {
-      format: 'OpenAI'
-      name: openAiModelName
-      version: openAiModelVersion
-    }
-  }
-}
-
-// Azure AI Search
-resource searchService 'Microsoft.Search/searchServices@2023-11-01' = {
-  name: searchServiceName
-  location: location
-  sku: {
-    name: searchServiceSku
-  }
-  properties: {
-    replicaCount: 1
-    partitionCount: 1
-    hostingMode: 'default'
-    publicNetworkAccess: 'enabled'
-  }
-}
-
-// AI Project (Foundry Project)
-resource aiProject 'Microsoft.MachineLearningServices/workspaces@2024-04-01' = {
-  name: projectName
-  location: location
-  kind: 'Project'
+  kind: 'AIServices'
   identity: {
     type: 'SystemAssigned'
   }
   properties: {
-    friendlyName: projectName
-    description: 'Microsoft Foundry Project for IaC and IT Operations Demo'
-    storageAccount: storageAccount.id
-    keyVault: keyVault.id
-    applicationInsights: appInsights.id
+    allowProjectManagement: true
+    customSubDomainName: accountName
     publicNetworkAccess: 'Enabled'
+    disableLocalAuth: false
+    networkAcls: {
+      defaultAction: 'Allow'
+    }
   }
 }
 
-// Connection: OpenAI
-resource openAiConnection 'Microsoft.MachineLearningServices/workspaces/connections@2024-04-01' = {
-  parent: aiProject
-  name: 'aoai-connection'
+// ─── Foundry Project ────────────────────────────────────────────────────────
+
+@description('Foundry project — groups developer work (agents, evaluations, files)')
+resource aiProject 'Microsoft.CognitiveServices/accounts/projects@2025-04-01-preview' = {
+  parent: aiFoundry
+  name: projectName
+  location: location
+  identity: {
+    type: 'SystemAssigned'
+  }
   properties: {
-    category: 'AzureOpenAI'
-    target: openAiAccount.properties.endpoint
-    authType: 'ApiKey'
-    isSharedToAll: true
-    credentials: {
-      key: openAiAccount.listKeys().key1
-    }
-    metadata: {
-      ApiVersion: '2024-02-01'
-      ApiType: 'azure'
-      ResourceId: openAiAccount.id
-    }
+    description: 'Microsoft Foundry Project for IaC and IT Operations Demo'
+    displayName: 'IaC Ops Demo'
   }
 }
 
-// Connection: Azure AI Search
-resource searchConnection 'Microsoft.MachineLearningServices/workspaces/connections@2024-04-01' = {
-  parent: aiProject
-  name: 'search-connection'
+// ─── Model Deployment ───────────────────────────────────────────────────────
+
+@description('OpenAI model deployment for agent conversations and completions')
+resource modelDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
+  parent: aiFoundry
+  name: modelDeploymentName
+  sku: {
+    name: modelSkuName
+    capacity: modelCapacity
+  }
   properties: {
-    category: 'CognitiveSearch'
-    target: 'https://${searchService.name}.search.windows.net'
-    authType: 'ApiKey'
-    isSharedToAll: true
-    credentials: {
-      key: searchService.listAdminKeys().primaryKey
+    model: {
+      format: 'OpenAI'
+      name: modelName
+      version: modelVersion
     }
   }
 }
 
-// Outputs
-output resourceGroupName string = resourceGroup().name
-output location string = location
-output projectName string = aiProject.name
-output projectEndpoint string = 'https://${aiProject.properties.discoveryUrl}/api/projects/${aiProject.name}'
-output openAiEndpoint string = openAiAccount.properties.endpoint
-output openAiModelDeploymentName string = openAiModelDeploymentName
-output searchServiceName string = searchService.name
-output searchServiceEndpoint string = 'https://${searchService.name}.search.windows.net'
-output storageAccountName string = storageAccount.name
-output appInsightsConnectionString string = appInsights.properties.ConnectionString
-output appInsightsName string = appInsights.name
+// ─── Foundry IQ Search Resource ───────────────────────────────────────────────
+
+@description('Azure AI Search service for Foundry IQ knowledge bases')
+resource search 'Microsoft.Search/searchServices@2024-06-01-preview' = {
+  name: searchName
+  location: location
+  sku: {
+    name: 'basic'
+  }
+  identity: {
+    type: 'SystemAssigned'
+  }
+  properties: {
+    hostingMode: 'default'
+    publicNetworkAccess: 'enabled'
+    authOptions: {
+      aadOrApiKey: {
+        aadAuthFailureMode: 'http401WithBearerChallenge'
+      }
+    }
+  }
+}
+
+// ─── Embedding Model Deployment ───────────────────────────────────────────────
+
+@description('OpenAI embedding deployment for Foundry IQ vectorization')
+resource embeddingDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
+  parent: aiFoundry
+  name: embeddingDeploymentName
+  sku: {
+    name: 'Standard'
+    capacity: 30
+  }
+  properties: {
+    model: {
+      format: 'OpenAI'
+      name: 'text-embedding-3-large'
+      version: '1'
+    }
+  }
+  dependsOn: [
+    modelDeployment
+  ]
+}
+
+// ─── RBAC Role Assignments ──────────────────────────────────────────────────
+// Token-based auth (DefaultAzureCredential) requires explicit data-plane roles.
+// Without these, the service returns: "API operation not supported for token authentication"
+
+@description('Cognitive Services OpenAI User — allows chat completions, embeddings, inference')
+resource openAIUserRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(aiFoundry.id, principalId, cognitiveServicesOpenAIUserRoleId)
+  scope: aiFoundry
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', cognitiveServicesOpenAIUserRoleId)
+    principalId: principalId
+    principalType: 'User'
+  }
+}
+
+@description('Cognitive Services OpenAI Contributor — allows agent creation, vector stores, file uploads')
+resource openAIContributorRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(aiFoundry.id, principalId, cognitiveServicesOpenAIContributorRoleId)
+  scope: aiFoundry
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', cognitiveServicesOpenAIContributorRoleId)
+    principalId: principalId
+    principalType: 'User'
+  }
+}
+
+@description('Azure AI Developer — required for Projects_OpenAI_ChatCompletions_Create CheckAccess')
+resource aiDeveloperRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(aiFoundry.id, principalId, azureAIDeveloperRoleId)
+  scope: aiFoundry
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', azureAIDeveloperRoleId)
+    principalId: principalId
+    principalType: 'User'
+  }
+}
+
+@description('Azure AI User — data-plane access for new AIServices + project resource type')
+resource aiUserRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(aiFoundry.id, principalId, azureAIUserRoleId)
+  scope: aiFoundry
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', azureAIUserRoleId)
+    principalId: principalId
+    principalType: 'User'
+  }
+}
+
+@description('Search Index Data Contributor — allows index/schema/document management for Foundry IQ setup')
+resource searchIndexDataContributorRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(search.id, principalId, searchIndexDataContributorRoleId)
+  scope: search
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', searchIndexDataContributorRoleId)
+    principalId: principalId
+    principalType: 'User'
+  }
+}
+
+@description('Search Service Contributor — allows search service configuration and management')
+resource searchServiceContributorRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(search.id, principalId, searchServiceContributorRoleId)
+  scope: search
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', searchServiceContributorRoleId)
+    principalId: principalId
+    principalType: 'User'
+  }
+}
+
+@description('Search Index Data Reader — allows project managed identity to query Foundry IQ indexes')
+resource searchIndexDataReaderRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(search.id, aiProject.id, searchIndexDataReaderRoleId)
+  scope: search
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', searchIndexDataReaderRoleId)
+    principalId: aiProject.identity.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// ─── Outputs ────────────────────────────────────────────────────────────────
+// azd stores these as environment variables using the exact output name.
+// UPPER_SNAKE_CASE names match .env conventions so `azd env get-values > .env` just works.
+
+@description('Azure subscription ID')
+output AZURE_SUBSCRIPTION_ID string = subscription().subscriptionId
+
+@description('Resource group name')
+output AZURE_RESOURCE_GROUP string = resourceGroup().name
+
+@description('Azure region')
+output AZURE_LOCATION string = location
+
+@description('Project endpoint for azure-ai-projects SDK v2.x')
+output AZURE_AI_PROJECT_ENDPOINT string = 'https://${accountName}.services.ai.azure.com/api/projects/${projectName}'
+
+@description('Model deployment name')
+output AZURE_AI_MODEL_DEPLOYMENT_NAME string = modelDeploymentName
+
+@description('Azure AI Search endpoint')
+output AZURE_AI_SEARCH_ENDPOINT string = 'https://${search.name}.search.windows.net'
+
+@description('Azure AI Search service name')
+output AZURE_AI_SEARCH_NAME string = search.name
+
+@description('Embedding model deployment name')
+output AZURE_AI_EMBEDDING_DEPLOYMENT_NAME string = embeddingDeployment.name
+
+@description('AI Services endpoint (OpenAI-compatible)')
+output AZURE_AI_SERVICES_ENDPOINT string = aiFoundry.properties.endpoint
+
+@description('AI Foundry account name')
+output AZURE_AI_FOUNDRY_NAME string = aiFoundry.name
+
+@description('Foundry project name')
+output AZURE_AI_PROJECT_NAME string = aiProject.name

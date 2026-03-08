@@ -1,107 +1,125 @@
 # Infrastructure as Code - Bicep Deployment
 
-This directory contains the Bicep templates for deploying all required Azure resources for the Microsoft Foundry IaC and IT Operations demo.
+This directory contains the Bicep templates for deploying the Azure resources required for the Microsoft Foundry IaC and IT Operations demo.
 
 ## What Gets Deployed
 
-The `main.bicep` template deploys a complete Microsoft Foundry environment:
+The `main.bicep` template deploys a Microsoft Foundry environment with Foundry IQ support using the new `CognitiveServices/accounts` architecture plus Azure AI Search for knowledge base indexing.
 
-### Core AI Services
+1. **AI Foundry Resource** (`Microsoft.CognitiveServices/accounts` — kind: `AIServices`)
+   - Main AI Services account with project management enabled (`allowProjectManagement: true`)
+   - Hosts model deployments and serves as the parent for Foundry projects
+   - SystemAssigned managed identity; custom subdomain for endpoint routing
+   - API version: `2025-04-01-preview`
 
-1. **Foundry Project** (`Microsoft.MachineLearningServices/workspaces` - kind: Project)
-  - Your working environment for agents and applications
-  - Standalone project with its own storage, key vault, and telemetry
-  - Isolated workspace for development
+2. **Foundry Project** (`Microsoft.CognitiveServices/accounts/projects`)
+   - Developer workspace nested under the AI Foundry resource
+   - Groups agents, evaluations, files, and conversations
+   - Own SystemAssigned managed identity
+   - API version: `2025-04-01-preview`
 
-2. **Azure OpenAI Service** (`Microsoft.CognitiveServices/accounts`)
-   - GPT-4o model deployment (30K TPM capacity)
-   - Endpoint configured as a connection in the AI Project
-   - Ready for agent conversations and completions
+3. **Model Deployment** (`Microsoft.CognitiveServices/accounts/deployments`)
+   - gpt-4.1-mini deployment attached to the AI Foundry resource
+   - Configurable SKU (Standard or GlobalStandard) and capacity (TPM)
+   - API version: `2024-10-01`
 
-### Data & Search Services
+4. **RBAC: Cognitive Services OpenAI User** (`Microsoft.Authorization/roleAssignments`)
+   - Grants the deploying user data-plane access for chat completions, embeddings, and inference
+   - Required for `DefaultAzureCredential` token-based authentication
+   - Role GUID: `5e0bd9bd-7b93-4f28-af87-19fc36ad61bd`
+   - API version: `2022-04-01`
 
-3. **Azure AI Search** (`Microsoft.Search/searchServices`)
-   - Vector search capabilities for RAG scenarios
-   - Configured as a connection for Foundry IQ
-   - Basic SKU (suitable for demos, upgrade for production)
+5. **RBAC: Cognitive Services OpenAI Contributor** (`Microsoft.Authorization/roleAssignments`)
+   - Grants the deploying user data-plane access for agent creation, vector stores, and file uploads
+   - Role GUID: `a001fd3d-188f-4b5d-821b-7da978bf7442`
+   - API version: `2022-04-01`
 
-4. **Storage Account** (`Microsoft.Storage/storageAccounts`)
-   - Stores agent files, datasets, and artifacts
-   - Standard LRS (Locally Redundant Storage)
-   - Secure with HTTPS-only access
+6. **RBAC: Azure AI Developer** (`Microsoft.Authorization/roleAssignments`)
+   - Required for the Foundry project endpoint's CheckAccess authorization layer
+   - Enables `Projects_OpenAI_ChatCompletions_Create` and other project-scoped operations
+   - Role GUID: `64702f94-c441-49e6-a78b-ef80e0188fee`
+   - API version: `2022-04-01`
 
-### Observability
+7. **RBAC: Azure AI User** (`Microsoft.Authorization/roleAssignments`)
+   - Data-plane access for new AIServices + project resource type (inference, agents, etc.)
+   - Role GUID: `53ca6127-db72-4b80-b1b0-d745d6d5456d`
+   - API version: `2022-04-01`
 
-5. **Log Analytics Workspace** (`Microsoft.OperationalInsights/workspaces`)
-   - Centralized logging and analytics
-   - 30-day retention period
+8. **Azure AI Search** (`Microsoft.Search/searchServices`)
+   - Provides vector and semantic search for Foundry IQ knowledge bases
+   - Basic SKU with AAD-based authentication (`aadOrApiKey` with bearer challenge)
+   - SystemAssigned managed identity
+   - API version: `2024-06-01-preview`
 
-6. **Application Insights** (`Microsoft.Insights/components`)
-   - Agent tracing and telemetry
-   - Connected to Log Analytics
-   - Enables distributed tracing with OpenTelemetry
+9. **Embedding Model Deployment** (`Microsoft.CognitiveServices/accounts/deployments`)
+   - text-embedding-3-large deployment for Foundry IQ document vectorization
+   - Standard SKU, 30K TPM capacity
+   - Deployed after the chat model (sequential dependency)
+   - API version: `2024-10-01`
 
-### Security
+10. **RBAC: Search Index Data Contributor** (`Microsoft.Authorization/roleAssignments`)
+    - Grants the deploying user permission to create/manage search indexes and upload documents
+    - Required for Foundry IQ index setup from the notebook
+    - Role GUID: `8ebe5a00-799e-43f5-93ac-243d3dce84a7`
+    - Scoped to: AI Search resource
 
-7. **Key Vault** (`Microsoft.KeyVault/vaults`)
-   - Stores secrets and connection credentials
-   - RBAC-enabled for secure access
-   - Soft delete enabled (7-day retention)
+11. **RBAC: Search Service Contributor** (`Microsoft.Authorization/roleAssignments`)
+    - Grants the deploying user permission to configure the search service
+    - Role GUID: `7ca78c08-252a-4471-8644-bb5ff32d4ba0`
+    - Scoped to: AI Search resource
 
-### Connections
-
-The template automatically creates two connections in your AI Project:
-
-1. **aoai-connection** - Connects to Azure OpenAI for model inference
-2. **search-connection** - Connects to Azure AI Search for vector operations
-
+12. **RBAC: Search Index Data Reader** (`Microsoft.Authorization/roleAssignments`)
+    - Assigned to the **Foundry Project managed identity** (not the user)
+    - Allows the project to query Foundry IQ indexes at runtime
+    - Role GUID: `1407120a-92aa-4202-b7e9-c0e197c71c8f`
+    - Scoped to: AI Search resource; Principal type: `ServicePrincipal`
 ## Architecture Diagram
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│                    Resource Group                        │
-│                                                          │
-│  ┌────────────────────────────────────────────────────┐  │
-│  │           Foundry Project (Project Workspace)      │  │
-│  │                                                    │  │
-│  │  Connections:                                      │  │
-│  │    • Azure OpenAI ────────────────┐                │  │
-│  │    • Azure AI Search ──────────┐  │                │  │
-│  └────────────────────────────────│──│────────────────┘  │
-│                                   │  │                   │
-│  ┌──────────────────────────────────┐ │                  │
-│  │    Azure OpenAI Service          │◄┘                  │
-│  │    • gpt-4o deployment           │                    │
-│  │    • 30K TPM capacity            │                    │
-│  └──────────────────────────────────┘                    │
-│                                                          │
-│  ┌──────────────────────────────────┐                    │
-│  │    Azure AI Search               │◄───────────────────┘
-│  │    • Vector search enabled       │
-│  │    • Basic SKU                   │
-│  └──────────────────────────────────┘
-│                                                          │
-│  ┌──────────────────────────────────┐
-│  │    Storage Account               │
-│  │    • Blob storage for files      │
-│  │    • Secure with HTTPS           │
-│  └──────────────────────────────────┘
-│                                                          │
-│  ┌──────────────────────────────────┐
-│  │    Application Insights          │
-│  │    • Agent tracing & metrics     │
-│  │    • OpenTelemetry support       │
-│  │         │                        │
-│  │         ▼                        │
-│  │    Log Analytics Workspace       │
-│  └──────────────────────────────────┘
-│                                                          │
-│  ┌──────────────────────────────────┐
-│  │    Key Vault                     │
-│  │    • Secrets & credentials       │
-│  │    • RBAC-enabled                │
-│  └──────────────────────────────────┘
-└──────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│                      Resource Group                          │
+│                                                              │
+│  ┌──────────────────────────────────────────────────────┐    │
+│  │   AI Foundry Resource                                │    │
+│  │   (Microsoft.CognitiveServices/accounts)             │    │
+│  │   kind: AIServices                                   │    │
+│  │                                                      │    │
+│  │  ┌────────────────────────────────────────────────┐  │    │
+│  │  │   Foundry Project                              │  │    │
+│  │  │   (accounts/projects)                          │  │    │
+│  │  │   • Agent workspace                            │  │    │
+│  │  │   • Evaluations, files, conversations          │  │    │
+│  │  └────────────────┬───────────────────────────────┘  │    │
+│  │                   │ MI queries indexes                │    │
+│  │  ┌────────────────┼───────────────────────────────┐  │    │
+│  │  │   Model Deployments                            │  │    │
+│  │  │   (accounts/deployments)                       │  │    │
+│  │  │   • gpt-4.1-mini (2025-04-14) — 30K TPM       │  │    │
+│  │  │   • text-embedding-3-large — 30K TPM           │  │    │
+│  │  └────────────────────────────────────────────────┘  │    │
+│  │                                                      │    │
+│  │  ┌────────────────────────────────────────────────┐  │    │
+│  │  │   RBAC (on AI Services)                        │  │    │
+│  │  │   • Cognitive Services OpenAI User             │  │    │
+│  │  │   • Cognitive Services OpenAI Contributor      │  │    │
+│  │  │   • Azure AI Developer                        │  │    │
+│  │  │   • Azure AI User                             │  │    │
+│  │  └────────────────────────────────────────────────┘  │    │
+│  └──────────────────────────────────────────────────────┘    │
+│                                                              │
+│  ┌──────────────────────┼───────────────────────────────┐    │
+│  │   Azure AI Search    ▼ (Foundry IQ)                  │    │
+│  │   (Microsoft.Search/searchServices)                  │    │
+│  │   SKU: basic                                         │    │
+│  │                                                      │    │
+│  │  ┌────────────────────────────────────────────────┐  │    │
+│  │  │   RBAC (on AI Search)                          │  │    │
+│  │  │   • Search Index Data Contributor (user)       │  │    │
+│  │  │   • Search Service Contributor (user)          │  │    │
+│  │  │   • Search Index Data Reader (project MI)      │  │    │
+│  │  └────────────────────────────────────────────────┘  │    │
+│  └──────────────────────────────────────────────────────┘    │
+└──────────────────────────────────────────────────────────────┘
 ```
 
 ## Parameters
@@ -110,13 +128,16 @@ The deployment can be customized via `main.parameters.json`:
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `baseName` | `foundry-iac-ops` | Base name for all resources (unique suffix added) |
-| `location` | Resource Group location | Azure region for deployment |
-| `openAiModelDeploymentName` | `gpt-4o` | Name of the model deployment |
-| `openAiModelName` | `gpt-4o` | OpenAI model to deploy |
-| `openAiModelVersion` | `2024-08-06` | Model version |
-| `openAiModelCapacity` | `30` | Tokens per minute (in thousands) |
-| `searchServiceSku` | `basic` | AI Search service tier |
+| `location` | Resource Group location | Azure region for all resources |
+| `aiFoundryName` | `fndryiac` | Base name for the AI Foundry account (max 9 chars; a unique 6-char suffix is appended) |
+| `projectName` | `iac-ops-demo` | Name for the Foundry project |
+| `modelDeploymentName` | `gpt-4.1-mini` | Name of the model deployment |
+| `modelName` | `gpt-4.1-mini` | OpenAI model to deploy |
+| `modelVersion` | `2025-04-14` | Model version |
+| `modelSkuName` | `Standard` | Deployment SKU (`Standard` or `GlobalStandard`) |
+| `modelCapacity` | `30` | Capacity in thousands of tokens per minute (TPM) |
+| `principalId` | _(required)_ | Principal ID of the deploying user (from `az ad signed-in-user show --query id -o tsv`) |
+| `embeddingDeploymentName` | `text-embedding-3-large` | Name of the embedding model deployment (for Foundry IQ vectorization) |
 
 ## Deployment Commands
 
@@ -128,17 +149,28 @@ az group create \
   --name rg-foundry-iac-ops \
   --location eastus
 
-# Deploy infrastructure
+# Deploy infrastructure (principalId is required for RBAC)
 az deployment group create \
   --resource-group rg-foundry-iac-ops \
   --template-file main.bicep \
-  --parameters main.parameters.json
+  --parameters main.parameters.json \
+  --parameters principalId=$(az ad signed-in-user show --query id -o tsv)
 
 # Get outputs
 az deployment group show \
   --resource-group rg-foundry-iac-ops \
-  --name <deployment-name> \
+  --name main \
   --query properties.outputs
+```
+
+### Using Azure Developer CLI (azd)
+
+```bash
+# Set your principal ID (required for RBAC role assignments)
+azd env set AZURE_PRINCIPAL_ID $(az ad signed-in-user show --query id -o tsv)
+
+# From the repository root
+azd up
 ```
 
 ### Using the Notebook (Recommended)
@@ -156,39 +188,44 @@ The deployment provides these outputs for use in your applications:
 
 | Output | Description |
 |--------|-------------|
-| `projectEndpoint` | Foundry Project endpoint URL |
-| `openAiModelDeploymentName` | Name of the deployed model |
-| `searchServiceEndpoint` | Azure AI Search endpoint |
-| `storageAccountName` | Storage account name |
-| `appInsightsConnectionString` | Application Insights connection string |
+| `AZURE_SUBSCRIPTION_ID` | Azure subscription ID |
+| `AZURE_RESOURCE_GROUP` | Resource group name |
+| `AZURE_LOCATION` | Azure region |
+| `AZURE_AI_PROJECT_ENDPOINT` | Project endpoint for `azure-ai-projects` SDK v2.x (`https://<account>.services.ai.azure.com/api/projects/<project>`) |
+| `AZURE_AI_MODEL_DEPLOYMENT_NAME` | Model deployment name |
+| `AZURE_AI_SERVICES_ENDPOINT` | AI Services endpoint (OpenAI-compatible) |
+| `AZURE_AI_FOUNDRY_NAME` | AI Foundry account name |
+| `AZURE_AI_PROJECT_NAME` | Foundry project name |
+| `AZURE_AI_SEARCH_ENDPOINT` | AI Search endpoint (`https://<name>.search.windows.net`) |
+| `AZURE_AI_SEARCH_NAME` | AI Search service name |
+| `AZURE_AI_EMBEDDING_DEPLOYMENT_NAME` | Embedding model deployment name |
 
 ## Cost Estimation
 
-Daily cost estimates (East US region, as of 2024):
+Daily cost estimates (East US region, as of 2025):
 
 | Resource | SKU | Est. Daily Cost |
 |----------|-----|-----------------|
-| Foundry Project | Standard | ~$0.50 |
-| Azure OpenAI (GPT-4o) | 30K TPM | Usage-based (~$0.15-5.00/1K tokens) |
-| Azure AI Search | Basic | ~$2.50 |
-| Storage Account | Standard LRS | ~$0.05 |
-| Application Insights | Pay-as-you-go | ~$0.20 |
-| Log Analytics | Pay-as-you-go | ~$0.10 |
-| Key Vault | Standard | ~$0.10 |
-| **Total Fixed** | | **~$3.45/day** |
+| AI Foundry Resource (AI Services) | S0 | ~$0.00 (no fixed charge) |
+| gpt-4.1-mini Model Deployment | Standard, 30K TPM | Usage-based (~$2.50-5.00/1M tokens) |
+| text-embedding-3-large Deployment | Standard, 30K TPM | Usage-based (~$0.13/1M tokens) |
+| Azure AI Search | Basic | ~$7.37/day (~$221/month) |
+| **Total Fixed** | | **~$7.37/day** |
 
-> **Note**: OpenAI costs are usage-based and can vary significantly based on your prompts and token usage.
+> **Note**: OpenAI token costs are usage-based and vary with prompt and completion length. The AI Search basic tier has a fixed monthly cost. There is no fixed daily charge for the AI Services account or the project resource itself.
 
 ## Security Considerations
 
 The deployed infrastructure follows security best practices:
 
-- ✅ All resources use HTTPS/TLS 1.2+
-- ✅ Storage account blocks public blob access
-- ✅ Key Vault uses RBAC for access control
-- ✅ Soft delete enabled on Key Vault
-- ✅ Network access can be restricted (configure after deployment)
-- ✅ Managed identities for service-to-service authentication
+- ✅ SystemAssigned managed identity on both the account and the project
+- ✅ Network ACLs configured (default action: `Allow`; restrict to specific VNets/IPs for production)
+- ✅ `disableLocalAuth` is available as a parameter to enforce Entra ID-only authentication
+- ✅ Custom subdomain enables private endpoint routing
+- ✅ No shared keys or connection strings required — use `DefaultAzureCredential` with the project endpoint
+- ✅ Data-plane RBAC roles assigned to deploying user (Cognitive Services OpenAI User + Contributor, Search Index Data Contributor + Service Contributor) — no shared keys needed
+- ✅ AI Search uses AAD authentication with bearer challenge fallback
+- ✅ Project managed identity gets Search Index Data Reader for runtime queries (principle of least privilege)
 
 ## Cleanup
 
@@ -219,18 +256,19 @@ az deployment group create \
 Update the model parameters:
 ```json
 {
-  "openAiModelName": { "value": "gpt-4" },
-  "openAiModelVersion": { "value": "2024-05-13" },
-  "openAiModelCapacity": { "value": 50 }
+  "modelName": { "value": "gpt-4.1-mini-mini" },
+  "modelVersion": { "value": "2024-07-18" },
+  "modelCapacity": { "value": 50 }
 }
 ```
 
-### Upgrade Search Service
+### Use GlobalStandard SKU for Higher Throughput
 
-For production workloads, upgrade to Standard SKU:
+For production workloads requiring global routing:
 ```json
 {
-  "searchServiceSku": { "value": "standard" }
+  "modelSkuName": { "value": "GlobalStandard" },
+  "modelCapacity": { "value": 100 }
 }
 ```
 
@@ -245,9 +283,13 @@ For production workloads, upgrade to Standard SKU:
      --query "[?resourceType=='Microsoft.CognitiveServices/accounts']"
    ```
 
-2. **Name Conflicts**: Resource names must be globally unique (handled by uniqueSuffix)
+2. **Name Conflicts**: The account name is derived from `aiFoundryName` + a 6-character unique suffix based on the resource group ID. If conflicts persist, change `aiFoundryName` in `main.parameters.json`.
 
-3. **Permission Issues**: Ensure you have Owner or Contributor role on the subscription
+3. **Permission Issues**: Ensure you have Owner or Contributor role on the subscription. The `2025-04-01-preview` API requires the `Microsoft.CognitiveServices` resource provider to be registered.
+
+4. **Preview API Availability**: The `accounts/projects` resource type requires API version `2025-04-01-preview`. Confirm the provider is available in your target region.
+
+5. **"API operation not supported for token authentication"**: This error means RBAC data-plane roles are missing on the AI Services resource. Ensure `principalId` was set correctly and redeploy. Role propagation can take 5-10 minutes after deployment.
 
 ### Verification
 
@@ -258,10 +300,11 @@ az resource list \
   --resource-group rg-foundry-iac-ops \
   --output table
 
-# Test OpenAI endpoint
+# Show the AI Foundry account and its endpoint
 az cognitiveservices account show \
-  --name <openai-account-name> \
-  --resource-group rg-foundry-iac-ops
+  --name <aiFoundryName> \
+  --resource-group rg-foundry-iac-ops \
+  --query "{endpoint:properties.endpoint, kind:kind}"
 ```
 
 ## Support

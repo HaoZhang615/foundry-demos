@@ -1,250 +1,186 @@
 # Microsoft Foundry Demo for IaC and IT Operations Teams
 
-This repository contains a comprehensive Jupyter notebook demonstrating Microsoft Foundry capabilities for Infrastructure as Code (IaC) and IT Operations teams.
+A comprehensive Jupyter notebook demonstrating Microsoft Foundry capabilities for Infrastructure as Code (IaC) and IT Operations teams. Covers AI models, agent service, Foundry IQ knowledge bases, built-in tools, evaluations, and the control plane.
 
 ## What's Included
 
-The notebook `foundry-iac-ops-demo.ipynb` demonstrates:
+The notebook `foundry-iac-ops-demo.ipynb` walks through:
 
-**Section 0: Infrastructure Deployment** ⭐ NEW!
-- Automated Bicep deployment of all Azure resources
-- One-click setup for complete Foundry environment
-- Auto-configuration with saved connection strings
-
-1. **Foundry Models** - Deploy AI models for infrastructure code analysis
-2. **Agent Service** - Create autonomous agents for IT automation
-3. **Foundry IQ** - Query knowledge bases for infrastructure insights
-4. **Foundry Tools** - Leverage built-in capabilities (Code Interpreter, File Search, etc.)
-5. **Control Plane** - Evaluate, trace, and monitor AI operations
-
-### Key Features ⭐ NEW!
-
-- **🚀 Fast Package Installation**: Uses `uv` package manager (10-100x faster than pip)
-- **☁️ Infrastructure as Code**: Complete Bicep templates for Azure deployment
-- **🔄 Automated Setup**: Deploy infrastructure and configure environment in one go
-- **📊 Production-Ready**: Includes monitoring, logging, and security best practices
+1. **Infrastructure Deployment** — Deploy Azure resources via `azd up` (Bicep templates in `infra/`)
+2. **Foundry Models** — Chat completions and embeddings via Azure OpenAI
+3. **Agent Service** — Autonomous agents with file search, code interpreter, and custom function tools
+4. **Foundry IQ** — Knowledge bases backed by Azure AI Search for runbook/documentation retrieval
+5. **Foundry Tools** — Built-in capabilities (Code Interpreter, File Search, Function Tools)
+6. **Control Plane** — Evaluations (fluency, relevance), tracing, and monitoring
 
 ## Prerequisites
 
-- Python 3.9 or later
-- An Azure subscription with Owner or Contributor permissions
+- Python 3.13 (specified in `.python-version`)
+- An Azure subscription with **Owner** permissions (needed for RBAC role assignments)
 - Azure CLI installed and authenticated (`az login`)
-- **uv** - Fast Python package installer (will be installed automatically in the notebook)
+- Azure Developer CLI (`azd`) installed
+- **uv** package manager (optional but recommended — 10-100x faster than pip)
 
 ## Getting Started
 
-### Option 1: Automated Deployment (Recommended)
+### 1. Deploy Infrastructure
 
-The notebook includes automated infrastructure deployment using Bicep.
+```bash
+# Authenticate
+az login
+az account set --subscription "your-subscription-id"
 
-1. **Authenticate with Azure**
-   ```bash
-   az login
-   az account set --subscription "your-subscription-id"
-   ```
+# Set your principal ID (required for RBAC)
+azd env set AZURE_PRINCIPAL_ID $(az ad signed-in-user show --query id -o tsv)
 
-2. **Configure deployment settings**
-   
-   Create a `.env` file or set environment variables:
-   ```bash
-   AZURE_SUBSCRIPTION_ID=your-subscription-id
-   AZURE_RESOURCE_GROUP=rg-foundry-iac-ops
-   AZURE_LOCATION=eastus
-   ```
+# Deploy everything
+azd up
+```
 
-3. **Run the notebook**
-   
-   Open `foundry-iac-ops-demo.ipynb` in VS Code and run cells sequentially.
-   
-   The notebook will:
-   - ✅ Install uv package manager (faster than pip)
-   - ✅ Deploy all Azure resources via Bicep (10-15 minutes)
-   - ✅ Configure your environment automatically
-   - ✅ Save connection strings to `.env`
+This deploys all Azure resources via Bicep and writes connection strings to `.env` via `postprovision` hooks. See [`infra/README.md`](infra/README.md) for full details on what gets deployed.
 
-### Option 2: Manual Setup
+### 2. Install Dependencies
 
-If you prefer to set up resources manually:
+```bash
+# With uv (recommended)
+uv pip install -r requirements.txt --system
 
-1. **Deploy infrastructure manually**
-   ```bash
-   az login
-   az group create --name rg-foundry-iac-ops --location eastus
-   az deployment group create \
-     --resource-group rg-foundry-iac-ops \
-     --template-file infra/main.bicep \
-     --parameters infra/main.parameters.json
-   ```
+# Or with pip
+pip install -r requirements.txt
+```
 
-2. **Configure environment**
-   
-   Copy `.env.example` to `.env` and update with your values:
-   ```bash
-   cp .env.example .env
-   # Edit .env with your project endpoint and model deployment
-   ```
+### 3. Run the Notebook
 
-3. **Install dependencies**
-   ```bash
-   # Install uv first (optional but recommended - 10-100x faster than pip)
-   pip install uv
-   
-   # Install packages with uv from requirements.txt
-   uv pip install -r requirements.txt --system
-   
-   # Or use traditional pip
-   pip install -r requirements.txt
-   ```
-
-4. **Run the notebook**
-   
-   Skip the deployment section (Section 0) and start from Section 1.
-
-## Practical Scenarios Demonstrated
-
-- **Infrastructure Code Analysis**: Analyze Terraform/ARM templates for security issues
-- **Incident Triage**: Automate incident classification and response
-- **Knowledge Base Search**: Query infrastructure documentation and runbooks
-- **Metrics Analysis**: Use AI to analyze performance data and recommend optimizations
-- **Evaluation**: Measure agent quality and safety
-- **Monitoring**: Set up distributed tracing and logging
-
-## Key Features for IT Operations
-
-### Autonomous Agents
-Create AI agents that can:
-- Triage and classify incidents automatically
-- Provide step-by-step troubleshooting guidance
-- Review infrastructure changes for compliance
-- Answer questions about infrastructure setup
-
-### Knowledge Management
-- Upload runbooks, SOPs, and documentation
-- Agents can search and retrieve relevant information
-- Keep knowledge base synchronized with your latest docs
-
-### Infrastructure Analysis
-- Static analysis of IaC templates (Terraform, ARM, CloudFormation)
-- Security and compliance checking
-- Cost optimization recommendations
-- Performance metrics analysis
-
-### Monitoring & Observability
-- Distributed tracing of agent operations
-- Azure Monitor integration
-- Performance metrics and dashboards
-- Quality evaluations
+Open `foundry-iac-ops-demo.ipynb` in VS Code or JupyterLab and execute cells sequentially. Each section builds on the previous one.
 
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────┐
-│          Microsoft Foundry Project                   │
-│                                                      │
-│  ┌──────────────┐  ┌─────────────┐  ┌────────────┐ │
-│  │   Models     │  │   Agents    │  │   Tools    │ │
-│  │ (GPT-4, etc) │  │  (Custom)   │  │  (Built-in)│ │
-│  └──────────────┘  └─────────────┘  └────────────┘ │
-│          │                │                │         │
-│          └────────────────┴────────────────┘         │
-│                          │                           │
-│  ┌──────────────────────┴─────────────────────────┐ │
-│  │         Control Plane                           │ │
-│  │  (Evaluation, Tracing, Logging)                 │ │
-│  └──────────────────────────────────────────────────┘│
-└─────────────────────────────────────────────────────┘
-         │
-         ↓
-┌─────────────────────────────────────────────────────┐
-│     Azure Monitor / Application Insights             │
-└─────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│                      Resource Group                          │
+│                                                              │
+│  ┌──────────────────────────────────────────────────────┐    │
+│  │   AI Foundry Resource (AIServices)                   │    │
+│  │                                                      │    │
+│  │   ┌──────────────────────────────────────────────┐   │    │
+│  │   │  Foundry Project                             │   │    │
+│  │   │  • Agents, evaluations, conversations        │   │    │
+│  │   └──────────────────────────────────────────────┘   │    │
+│  │                                                      │    │
+│  │   ┌──────────────────────────────────────────────┐   │    │
+│  │   │  Model Deployments                           │   │    │
+│  │   │  • gpt-4.1-mini (chat completions)           │   │    │
+│  │   │  • text-embedding-3-large (embeddings)       │   │    │
+│  │   └──────────────────────────────────────────────┘   │    │
+│  │                                                      │    │
+│  │   RBAC: OpenAI User, OpenAI Contributor,             │    │
+│  │         AI Developer, AI User                        │    │
+│  └──────────────────────────────────────────────────────┘    │
+│                                                              │
+│  ┌──────────────────────────────────────────────────────┐    │
+│  │   Azure AI Search (Foundry IQ)                       │    │
+│  │   • Vector + semantic search for knowledge bases     │    │
+│  │   RBAC: Index Data Contributor, Service Contributor  │    │
+│  │         Index Data Reader (project MI)               │    │
+│  └──────────────────────────────────────────────────────┘    │
+└──────────────────────────────────────────────────────────────┘
 ```
 
-## Extending the Demo
+### Three OpenAI Client Pattern
 
-### Add Your Own Documentation
-```python
-# Upload your runbooks and documentation
-files = ["runbook1.md", "policy.pdf", "architecture.docx"]
-for file in files:
-    openai_client.vector_stores.files.upload_and_poll(
-        vector_store_id=vector_store.id,
-        file=open(file, 'rb')
-    )
+The notebook uses three distinct OpenAI clients for different API surfaces:
+
+| Client | Endpoint | Purpose |
+|--------|----------|---------|
+| `openai_client` | AI Services (`*.cognitiveservices.azure.com`) | Chat completions, embeddings |
+| `agent_openai_client` | Project-scoped (via `project_client.get_openai_client()`) | Agent conversations, file ops |
+| `evals_client` | Project-scoped (`FOUNDRY_ENDPOINT/openai/v1`) | Evaluations API (fluency, relevance) |
+
+## Project Structure
+
+```
+foundry-demo-iacteam/
+├── foundry-iac-ops-demo.ipynb   # Main demo notebook
+├── iq_helpers.py                 # Foundry IQ helper functions
+├── iac_runbooks.csv              # Sample runbook data for knowledge base
+├── pyproject.toml                # Project metadata & dependencies
+├── requirements.txt              # Pip-compatible dependency list
+├── azure.yaml                    # azd project config (with postprovision hooks)
+├── .env.example                  # Environment variable template
+├── infra/
+│   ├── main.bicep                # Azure infrastructure (Bicep)
+│   ├── main.json                 # Compiled ARM template
+│   ├── main.parameters.json      # Deployment parameters
+│   └── README.md                 # Detailed infrastructure docs
+└── .github/agents/
+    └── notebook-builder.agent.md # VS Code Copilot agent definition
 ```
 
-### Create Custom Function Tools
-```python
-from azure.ai.projects.models import FunctionTool
+## Environment Variables
 
-# Define a tool to check infrastructure status
-status_tool = FunctionTool(
-    name="check_infra_status",
-    parameters={
-        "type": "object",
-        "properties": {
-            "resource_id": {"type": "string"}
-        }
-    },
-    description="Check the status of an Azure resource"
-)
-```
+After `azd up`, these are written to `.env` automatically:
 
-### Integrate with Your Tools
-- Connect to ServiceNow, PagerDuty, Jira
-- Call Azure Resource Manager APIs
-- Execute Azure Functions for complex operations
-- Use Azure AI Search for enterprise search
+| Variable | Description |
+|----------|-------------|
+| `AZURE_AI_PROJECT_ENDPOINT` | Foundry project endpoint (SDK v2.x) |
+| `AZURE_AI_SERVICES_ENDPOINT` | AI Services endpoint (OpenAI-compatible) |
+| `AZURE_AI_MODEL_DEPLOYMENT_NAME` | Chat model deployment name |
+| `AZURE_AI_EMBEDDING_DEPLOYMENT_NAME` | Embedding model deployment name |
+| `AZURE_AI_SEARCH_ENDPOINT` | AI Search endpoint |
+| `AZURE_AI_SEARCH_NAME` | AI Search service name |
+| `AZURE_AI_FOUNDRY_NAME` | AI Foundry account name |
+| `AZURE_AI_PROJECT_NAME` | Foundry project name |
+| `AZURE_SUBSCRIPTION_ID` | Azure subscription ID |
+| `AZURE_RESOURCE_GROUP` | Resource group name |
+| `AZURE_LOCATION` | Azure region |
 
-## Best Practices
+See [`.env.example`](.env.example) for the full template.
 
-1. **Security**: Use managed identities instead of access keys
-2. **Cost Management**: Monitor token usage and set budgets
-3. **Quality**: Regularly evaluate agent performance
-4. **Observability**: Enable tracing for all production agents
-5. **Documentation**: Keep knowledge bases up to date
+## Dependencies
 
-### Why uv?
+From `pyproject.toml`:
 
-This demo uses [uv](https://github.com/astral-sh/uv) as the Python package manager instead of pip:
-
-- ⚡ **10-100x faster** than pip for package installation
-- 🔒 **Better dependency resolution** - more reliable and deterministic
-- 🎯 **Single binary** - no Python required for installation
-- 💾 **Efficient caching** - reuses downloads across environments
-- 🔄 **Drop-in replacement** - uses `uv pip install` syntax
-
-The notebook automatically installs uv if not present, then uses it for all package installations.
+| Package | Purpose |
+|---------|---------|
+| `azure-ai-projects>=2.0.0` | Foundry SDK (agents, projects) |
+| `azure-identity>=1.15.0` | Azure authentication (`DefaultAzureCredential`) |
+| `azure-search-documents>=11.5.0` | AI Search for Foundry IQ |
+| `openai>=1.0.0` | OpenAI client (evals API) |
+| `pandas>=2.0.0` | Data analysis |
+| `matplotlib>=3.7.0` | Visualization |
+| `python-dotenv>=1.0.0` | Environment config |
+| `requests>=2.28.0` | HTTP client (Foundry IQ helpers) |
 
 ## Troubleshooting
 
 ### Authentication Issues
-- Ensure you're logged in with `az login`
-- Check you have the right permissions in your Foundry project
-- Verify your service principal credentials if using them
+- Run `az login` and ensure the correct subscription is selected
+- RBAC role propagation can take 5-10 minutes after deployment
+- See `infra/README.md` § Troubleshooting for "API operation not supported for token authentication" errors
 
 ### Model Deployment Not Found
-- Check the deployment name in the Foundry portal (Build > Models)
-- Ensure the model is deployed and online
+- Verify the deployment name matches `AZURE_AI_MODEL_DEPLOYMENT_NAME` in `.env`
+- Check deployment status in the Azure AI Foundry portal
 
-### Rate Limiting
-- Implement retry logic with exponential backoff
-- Monitor your quota in the Foundry portal
-- Consider upgrading your deployment for higher throughput
+### Evals API Errors
+- The evals API requires the **project-scoped endpoint** (not the AI Services endpoint)
+- Ensure `AZURE_AI_PROJECT_ENDPOINT` is set correctly
+
+## Cleanup
+
+```bash
+# Delete all Azure resources
+az group delete --name rg-foundry-iac-ops --yes --no-wait
+```
+
+Or use the cleanup cell at the end of the notebook to remove agents, vector stores, and conversations while keeping infrastructure.
 
 ## Resources
 
 - [Microsoft Foundry Documentation](https://learn.microsoft.com/azure/foundry/)
-- [Python SDK Documentation](https://learn.microsoft.com/python/api/overview/azure/ai-projects-readme)
+- [Azure AI Projects Python SDK](https://learn.microsoft.com/python/api/overview/azure/ai-projects-readme)
 - [Agent Service Guide](https://learn.microsoft.com/azure/foundry/agents/overview)
-- [Sample Code Repository](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/ai/azure-ai-projects/samples)
-
-## Support
-
-For questions or issues:
-- Open an issue on [GitHub](https://github.com/Azure/azure-sdk-for-python/issues)
-- Visit [Microsoft Q&A](https://learn.microsoft.com/answers/tags/133/azure-ai-services)
-- Contact your Microsoft account team
+- [Bicep Documentation](https://learn.microsoft.com/azure/azure-resource-manager/bicep/)
 
 ## License
 
