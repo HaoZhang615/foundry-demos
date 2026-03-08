@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "baseName": {
+      "value": "foundry-iac-ops"
+    },
+    "openAiModelDeploymentName": {
+      "value": "gpt-4o"
+    },
+    "openAiModelName": {
+      "value": "gpt-4o"
+    },
+    "openAiModelVersion": {
+      "value": "2024-08-06"
+    },
+    "openAiModelCapacity": {
+      "value": 30
+    },
+    "searchServiceSku": {
+      "value": "basic"
+    }
+  }
+}
